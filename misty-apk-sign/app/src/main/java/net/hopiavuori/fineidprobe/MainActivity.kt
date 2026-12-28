@@ -69,7 +69,7 @@ class MainActivity : Activity() {
         }
         val title = TextView(this).apply { text = "Misty APK Sign"; textSize = 25f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD) }
         layout.addView(title)
-        layout.addView(TextView(this).apply { text="1.0.0  ·  Security test build  ·  Implemented by GPT-6"; textSize=13f })
+        layout.addView(TextView(this).apply { text="1.0.1  ·  Security test build  ·  Implemented by GPT-6"; textSize=13f })
         status = TextView(this).apply { text = "Connect a USB CCID reader with the card inserted."; textSize = 15f; setTextColor(0xffb5c5d5.toInt()); setPadding(0,dp(10),0,dp(10)) }
         layout.addView(status)
         read = Button(this).apply { text = "READ CERTIFICATES"; setOnClickListener { assessReader() } }

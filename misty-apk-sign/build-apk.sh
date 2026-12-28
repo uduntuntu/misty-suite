@@ -17,10 +17,10 @@ mkdir -p "$B/dex" "$B/package/lib/arm64-v8a"
 "$BT/d8" --lib "$PLATFORM" --min-api 26 --output "$B/dex" "$B/classes.jar" "$KOTLIN_HOME/lib/kotlin-stdlib.jar" "$ROOT/app/libs/"*.jar
 sed 's/<manifest xmlns:/<manifest package="net.hopiavuori.mistyapksign" xmlns:/; s/<application android:label=/<application android:debuggable="false" android:extractNativeLibs="false" android:label=/' "$ROOT/app/src/main/AndroidManifest.xml" > "$B/AndroidManifest.xml"
 "$BT/aapt2" compile --dir "$ROOT/app/src/main/res" -o "$B/resources.zip"
-"$BT/aapt2" link "$B/resources.zip" -A "$ROOT/app/src/main/assets" -I "$PLATFORM" --manifest "$B/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --version-code 1 --version-name 1.0.0 -o "$B/base.apk"
+"$BT/aapt2" link "$B/resources.zip" -A "$ROOT/app/src/main/assets" -I "$PLATFORM" --manifest "$B/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --version-code 2 --version-name 1.0.1 -o "$B/base.apk"
 cp "$B/dex"/classes*.dex "$B/package/"
 cp "$LIB" "$B/package/lib/arm64-v8a/"
 (cd "$B/package"; zip -q -0 -r "$B/base.apk" .)
 "$BT/zipalign" -P 16 -f 4 "$B/base.apk" "$B/aligned.apk"
-cp "$B/aligned.apk" "$ROOT/dist/MistyAPKSign-1.0.0-unsigned.apk"
-"$BT/zipalign" -c -P 16 4 "$ROOT/dist/MistyAPKSign-1.0.0-unsigned.apk"
+cp "$B/aligned.apk" "$ROOT/dist/MistyAPKSign-1.0.1-unsigned.apk"
+"$BT/zipalign" -c -P 16 4 "$ROOT/dist/MistyAPKSign-1.0.1-unsigned.apk"

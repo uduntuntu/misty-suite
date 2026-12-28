@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 BT="${ANDROID_HOME:?}/build-tools/35.0.0"
 DIR=app/src/main/java/net/hopiavuori/fineidprobe
-APK=dist/MistyAPKSign-1.0.0-unsigned.apk
+APK=dist/MistyAPKSign-1.0.1-unsigned.apk
 TMP=$(mktemp -d ./test.XXXXXXXX)
 trap 'rm -rf "$TMP"' EXIT
 LIBS=app/libs/bcprov-jdk15to18-1.87.jar:app/libs/zxing-core-3.5.3.jar

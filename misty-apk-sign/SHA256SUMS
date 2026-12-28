@@ -1,10 +1,10 @@
 0f1ae1e90adbdf1804f53c5bd3b5e43085ae367c0bd82f1035911a810d9e796d  app/libs/bcprov-jdk15to18-1.87.jar
 8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82  app/libs/zxing-core-3.5.3.jar
-118836b0ed33e1cf54fef838f8fde0bfdd8251eb6fc65047d4428e146f37c811  app/src/main/jniLibs/arm64-v8a/libfineid_probe.so
 89e61e44dcdd5bf128446fcdb8b2adf41d597d5c5a3de25e91c0b682af710ed8  app/src/main/assets/LICENSE-BC.txt
 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  app/src/main/assets/LICENSE-ZXing.txt
 074b8003691342496ea438d9a37f1e0a04f558b7cf6757cb6506d12548b3f841  app/src/main/assets/blocked.txt
 80f888f3bef3cfd3ea290388f64df53a0c9d4027d3cb0415b7cc49b23570b278  app/src/main/assets/graphene.txt
 545c793e129ff7120b0a2f01132ede40fb5cbc2d51fb51593c44477b62a2d734  app/src/main/assets/roots.pem
 2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  gradle/wrapper/gradle-wrapper.jar
-2de60cec51a54a2e323ab85edb200fc64f91537958ad98f3bc96a0c000604e2a  dist/MistyAPKSign-1.0.0-unsigned.apk
+8ce91ce7ec7da5829e0f51cdaa4ce0716e18e90b13e6a244dbd7cd5ffec7e9d9  app/src/main/jniLibs/arm64-v8a/libfineid_probe.so
+9e4512edc160ddc94ab195e46ccdecdabf2a3920b077413e944dee184015baf5  dist/MistyAPKSign-1.0.1-unsigned.apk

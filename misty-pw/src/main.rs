@@ -1,17 +1,20 @@
-use misty_pw::{DEFAULT_MAX, Generator, random::Random, wordlist::Wordlist};
+use misty_pw::{DEFAULT_MAX, Generator, Language, random, wordlist::Wordlist};
 use std::io::{self, Write};
 
-const HELP: &str = "Usage: misty-pw [-e|--english] [-m|--max-length <u8>] [-c|--count [<u8>]]\n\
-    Default: one Finnish passphrase, 35–52 characters.\n\
+const HELP: &str = "Usage: misty-pw [-e|--english | -u|--urdu] [-m|--max-length <u8>] [-c|--count [<u8>]] [-v|--verbose]\n\
+    Default: one Finnish passphrase, 35–52 Unicode scalar values.\n\
+    -u uses native Urdu script; output is in logical Unicode order.\n\
     -c without a value generates 35; explicit count must be 1–100.\n\
+    -v or an explicit -c reports strength on stderr.\n\
     Strength summary: minimum nominal character-space bits and\n\
     worst-case recipe min-entropy bits per generated passphrase.";
 
 #[derive(Default)]
 struct Options {
-    english: bool,
+    language: Option<Language>,
     max: Option<u8>,
     count: Option<u8>,
+    verbose: bool,
 }
 
 fn number(name: &str, value: &str) -> Result<u8, String> {
@@ -30,7 +33,19 @@ fn parse() -> Result<Option<Options>, String> {
             .map_or((arg.as_str(), None), |(a, b)| (a, Some(b)));
         match flag {
             "-h" | "--help" if inline.is_none() => return Ok(None),
-            "-e" | "--english" if inline.is_none() && !options.english => options.english = true,
+            "-v" | "--verbose" if inline.is_none() && !options.verbose => {
+                options.verbose = true;
+            }
+            "-e" | "--english" | "-u" | "--urdu" if inline.is_none() => {
+                let language = if matches!(flag, "-u" | "--urdu") {
+                    Language::Urdu
+                } else {
+                    Language::English
+                };
+                if options.language.replace(language).is_some() {
+                    return Err("language options cannot be combined or repeated".into());
+                }
+            }
             "-m" | "--max-length" if options.max.is_none() => {
                 let value = match inline {
                     Some(v) => v.to_owned(),
@@ -75,10 +90,9 @@ fn run() -> Result<(), String> {
         println!("{HELP}");
         return Ok(());
     };
-    let words = Wordlist::embedded(options.english)?;
-    let generator = Generator::new(&words, options.english, options.max.unwrap_or(DEFAULT_MAX))?;
-    let mut random =
-        Random(std::fs::File::open("/dev/random").map_err(|e| format!("/dev/random: {e}"))?);
+    let words = Wordlist::embedded(options.language.unwrap_or(Language::Finnish))?;
+    let generator = Generator::new(&words, options.max.unwrap_or(DEFAULT_MAX))?;
+    let mut random = random::system().map_err(|e| format!("random source: {e}"))?;
     let mut out = io::BufWriter::new(io::stdout().lock());
     let mut character_bits = f64::INFINITY;
     let mut recipe_bits = f64::INFINITY;
@@ -88,15 +102,17 @@ fn run() -> Result<(), String> {
         recipe_bits = recipe_bits.min(phrase.recipe_bits);
         writeln!(out, "{}", phrase.value).map_err(|e| e.to_string())?;
     }
-    // Round down rather than overstate the strength.
-    writeln!(
-        out,
-        "Strength (minimum per passphrase): character-space {:.0} bits; recipe-aware {:.0} bits",
-        character_bits.floor(),
-        recipe_bits.floor()
-    )
-    .map_err(|e| e.to_string())?;
     out.flush().map_err(|e| e.to_string())?;
+    if options.verbose || options.count.is_some() {
+        // Round down rather than overstate the strength.
+        writeln!(
+            io::stderr().lock(),
+            "Strength (minimum per passphrase): character-space {:.0} bits; recipe-aware {:.0} bits",
+            character_bits.floor(),
+            recipe_bits.floor()
+        )
+        .map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 

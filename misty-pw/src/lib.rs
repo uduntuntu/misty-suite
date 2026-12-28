@@ -3,6 +3,7 @@ pub mod wordlist;
 
 use random::Random;
 use std::io::Read;
+pub use wordlist::Language;
 use wordlist::Wordlist;
 
 pub const SPECIAL: &[u8] = b"!#%&/-.,;:_*";
@@ -78,7 +79,7 @@ pub struct Passphrase {
 }
 
 impl<'a> Generator<'a> {
-    pub fn new(words: &'a Wordlist<'a>, english: bool, max: u8) -> Result<Self, String> {
+    pub fn new(words: &'a Wordlist<'a>, max: u8) -> Result<Self, String> {
         let max = usize::from(max);
         if max <= SUFFIX_LEN {
             return Err("maximum length cannot fit a word and the suffix".into());
@@ -89,7 +90,12 @@ impl<'a> Generator<'a> {
         // if no valid phrase of the requested length exists.
         let mut min = DEFAULT_MIN.min(max);
         let mut upper = max;
-        let preferred: &[usize] = if english { &[4, 5, 6] } else { &[3] };
+        let preferred: &[usize] = match words.language {
+            Language::Finnish => &[3],
+            Language::English => &[4, 5, 6],
+            // Urdu headwords tend to be shorter than Finnish ones.
+            Language::Urdu => &[5, 6],
+        };
         let recipes = loop {
             let make_recipe = |count: usize| {
                 let overhead = SUFFIX_LEN + count - 1;
@@ -103,14 +109,13 @@ impl<'a> Generator<'a> {
                     tuples,
                 })
             };
-            let preferred: Vec<_> = preferred.iter().filter_map(|&n| make_recipe(n)).collect();
-            if !preferred.is_empty() {
-                break preferred;
+            let available: Vec<_> = preferred.iter().filter_map(|&n| make_recipe(n)).collect();
+            if !available.is_empty() {
+                break available;
             }
             // Only a short explicit cap may reduce the normal word count.
             if max < DEFAULT_MIN {
-                if let Some(shorter) = (1..if english { 4 } else { 3 }).rev().find_map(make_recipe)
-                {
+                if let Some(shorter) = (1..preferred[0]).rev().find_map(make_recipe) {
                     break vec![shorter];
                 }
                 if upper > SUFFIX_LEN + 1 {
@@ -186,15 +191,19 @@ impl<'a> Generator<'a> {
             }
             let word = selected.ok_or("inconsistent word tuple count")?;
             value.push_str(word);
-            min = min.saturating_sub(word.len());
-            max -= word.len();
+            let characters = word.chars().count();
+            min = min.saturating_sub(characters);
+            max -= characters;
             if left > 1 {
                 value.push(char::from(random.byte(SEPARATORS).map_err(random_error)?));
             }
         }
         value.extend([special, second, third].map(char::from));
-        let character_bits =
-            value.len() as f64 * ((52 + DIGITS.len() + SPECIAL.len()) as f64).log2();
+        // All these alphabets are disjoint: words contain neither ASCII
+        // uppercase nor suffix/separator characters. Count the letters
+        // actually present in the selected dictionary, not two cases of Urdu.
+        let alphabet = self.words.alphabet_size() + UPPER.len() + DIGITS.len() + SPECIAL.len();
+        let character_bits = value.chars().count() as f64 * (alphabet as f64).log2();
         Ok(Passphrase {
             value,
             character_bits,

@@ -27,3 +27,26 @@ impl<R: Read> Random<R> {
         Ok(alphabet[self.below(alphabet.len() as u128)? as usize])
     }
 }
+
+// Keep the unbiased sampling interface identical on both platforms.
+// Linux must open /dev/random, not substitute a different OS source.
+#[cfg(target_os = "linux")]
+pub fn system() -> io::Result<Random<impl Read>> {
+    std::fs::File::open("/dev/random").map(Random)
+}
+
+#[cfg(windows)]
+pub fn system() -> io::Result<Random<impl Read>> {
+    struct WindowsRandom;
+
+    impl Read for WindowsRandom {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            // getrandom's Windows backend uses the OS CSPRNG (ProcessPrng
+            // on Windows 10+ with this Rust toolchain).
+            getrandom::fill(buf).map_err(|error| io::Error::other(error.to_string()))?;
+            Ok(buf.len())
+        }
+    }
+
+    Ok(Random(WindowsRandom))
+}

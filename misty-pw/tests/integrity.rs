@@ -1,7 +1,7 @@
 use misty_pw::{
-    Generator, SEPARATORS, SPECIAL,
+    Generator, Language, SEPARATORS, SPECIAL,
     random::Random,
-    wordlist::{EN_HASH, FI_HASH, Wordlist},
+    wordlist::{EN_HASH, FI_HASH, UR_HASH, Wordlist},
 };
 use sha3::{Digest, Sha3_512};
 
@@ -13,25 +13,38 @@ fn hash(bytes: &[u8]) -> String {
 fn independent_digest_manifest_and_embedded_constants_agree() {
     let manifest = include_str!("../WORDLISTS.sha3-512");
     let mut lines = manifest.lines();
-    for (bytes, constant, path, count) in [
+    for (bytes, constant, path, count, language, alphabet) in [
         (
             include_bytes!("../wordlists/fi.txt").as_slice(),
             FI_HASH,
             "wordlists/fi.txt",
             76_520,
+            Language::Finnish,
+            26,
         ),
         (
             include_bytes!("../wordlists/en.txt").as_slice(),
             EN_HASH,
             "wordlists/en.txt",
             77_568,
+            Language::English,
+            26,
+        ),
+        (
+            include_bytes!("../wordlists/ur.txt").as_slice(),
+            UR_HASH,
+            "wordlists/ur.txt",
+            6_913,
+            Language::Urdu,
+            47,
         ),
     ] {
         let computed = hash(bytes);
         assert_eq!(computed, constant);
         assert_eq!(lines.next().unwrap(), format!("{computed}  {path}"));
-        let list = Wordlist::verify(bytes, constant).unwrap();
+        let list = Wordlist::verify(bytes, constant, language).unwrap();
         assert_eq!(list.len(), count);
+        assert_eq!(list.alphabet_size(), alphabet);
     }
     assert!(lines.next().is_none());
 }
@@ -40,7 +53,7 @@ fn independent_digest_manifest_and_embedded_constants_agree() {
 fn changed_wordlist_and_bad_structure_are_rejected() {
     let mut modified = include_bytes!("../wordlists/fi.txt").to_vec();
     modified[0] = b'z';
-    assert!(Wordlist::verify(&modified, FI_HASH).is_err());
+    assert!(Wordlist::verify(&modified, FI_HASH, Language::Finnish).is_err());
     for bytes in [
         b"a\na\n".as_slice(),
         b"b\na\n",
@@ -49,7 +62,7 @@ fn changed_wordlist_and_bad_structure_are_rejected() {
         b"a",
         b"\n",
     ] {
-        assert!(Wordlist::verify(bytes, &hash(bytes)).is_err());
+        assert!(Wordlist::verify(bytes, &hash(bytes), Language::Finnish).is_err());
     }
 }
 
@@ -65,10 +78,10 @@ fn unbiased_rejection_and_eof() {
 #[test]
 fn toy_recipe_matches_exhaustive_enumeration() {
     let bytes = b"a\nbb\nccc\n";
-    let list = Wordlist::verify(bytes, &hash(bytes)).unwrap();
+    let list = Wordlist::verify(bytes, &hash(bytes), Language::Finnish).unwrap();
     // 9 bytes: suffix 3, 2 separators, 4 lowercase letters.
     // Exactly three ordered tuples: (a,a,bb), (a,bb,a), (bb,a,a).
-    let generator = Generator::new(&list, false, 9).unwrap();
+    let generator = Generator::new(&list, 9).unwrap();
     let expected = (3 * SEPARATORS.len().pow(2) * SPECIAL.len() * 36 * 10) as f64;
     assert!((generator.recipe_bits() - expected.log2()).abs() < 1e-10);
     // Enumerate random choice of the ordered tuple. Draws are all >=
@@ -98,8 +111,8 @@ fn toy_recipe_matches_exhaustive_enumeration() {
 #[test]
 fn suffix_draws_first_and_uses_both_class_orders() {
     let bytes = b"a\nbb\nccc\n";
-    let list = Wordlist::verify(bytes, &hash(bytes)).unwrap();
-    let generator = Generator::new(&list, false, 9).unwrap();
+    let list = Wordlist::verify(bytes, &hash(bytes), Language::Finnish).unwrap();
+    let generator = Generator::new(&list, 9).unwrap();
     for (second, expected) in [(360u128, b"!A0".as_slice()), (386u128, b"!0W".as_slice())] {
         let draws = [360, second, 360, 300, 300, 300, 300, 300, 300];
         let bytes: Vec<_> = draws.into_iter().flat_map(u128::to_le_bytes).collect();

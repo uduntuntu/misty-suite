@@ -1,0 +1,11 @@
+[package]
+name = "fineid-probe"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "fineid_probe"
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21.1"

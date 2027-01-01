@@ -1,7 +1,7 @@
 use misty_pw::{
     Generator, Language, SEPARATORS, SPECIAL,
     random::Random,
-    wordlist::{EN_HASH, FI_HASH, UR_HASH, Wordlist},
+    wordlist::{EN_HASH, FI_HASH, GU_HASH, UR_HASH, Wordlist},
 };
 use sha3::{Digest, Sha3_512};
 
@@ -37,6 +37,14 @@ fn independent_digest_manifest_and_embedded_constants_agree() {
             6_913,
             Language::Urdu,
             47,
+        ),
+        (
+            include_bytes!("../wordlists/gu.txt").as_slice(),
+            GU_HASH,
+            "wordlists/gu.txt",
+            29_999,
+            Language::Gujarati,
+            64,
         ),
     ] {
         let computed = hash(bytes);
@@ -119,4 +127,67 @@ fn suffix_draws_first_and_uses_both_class_orders() {
         let phrase = generator.generate(&mut Random(bytes.as_slice())).unwrap();
         assert_eq!(&phrase.value.as_bytes()[6..], expected);
     }
+}
+
+#[test]
+fn simple_recipe_and_fixed_spaces() {
+    let bytes = b"a\nbb\nccc\n";
+    let list = Wordlist::verify(bytes, &hash(bytes), Language::Finnish).unwrap();
+    let generator = Generator::with_simple(&list, 9, true).unwrap();
+    let expected = (3 * SPECIAL.len() * 36 * 10) as f64;
+    assert!((generator.recipe_bits() - expected.log2()).abs() < 1e-10);
+    let mut observed = std::collections::BTreeSet::new();
+    for first in 300..303u128 {
+        for second in 300..302u128 {
+            let draws = [300, 300, 300, 300, first, second, 300];
+            let bytes: Vec<_> = draws.into_iter().flat_map(u128::to_le_bytes).collect();
+            let phrase = generator.generate(&mut Random(bytes.as_slice())).unwrap();
+            observed.insert(phrase.value[..6].to_owned());
+            assert_eq!(phrase.value.len(), 9);
+            assert!((phrase.character_bits - 9.0 * 52f64.log2()).abs() < 1e-10); // 3 lowercase + 26 uppercase + 10 digit + 12 special + 1 space
+        }
+    }
+    assert_eq!(
+        observed,
+        ["a a bb", "a bb a", "bb a a"]
+            .map(String::from)
+            .into_iter()
+            .collect()
+    );
+}
+#[test]
+fn synthetic_gujarati_profile_is_script_specific() {
+    let bytes = "ક\nખખ\nગગગ\n".as_bytes();
+    assert!(Wordlist::verify(bytes, &hash(bytes), Language::Urdu).is_err());
+    for bad in ["ક1\n", "क\n", "િક\n", "ક\u{200d}\n", "ક\r\n"] {
+        assert!(
+            Wordlist::verify(bad.as_bytes(), &hash(bad.as_bytes()), Language::Gujarati).is_err()
+        );
+    }
+    let list = Wordlist::verify(bytes, &hash(bytes), Language::Gujarati).unwrap();
+    let generator = Generator::with_simple(&list, 9, true).unwrap();
+    assert!((generator.recipe_bits() - (3f64 * 180.0).log2()).abs() < 1e-10);
+    let mut observed = std::collections::BTreeSet::new();
+    for first in 300..303u128 {
+        for second in 300..302u128 {
+            let draws = [300, 300, 300, first, second, 300];
+            let bytes: Vec<_> = draws.into_iter().flat_map(u128::to_le_bytes).collect();
+            let phrase = generator.generate(&mut Random(bytes.as_slice())).unwrap();
+            let chars: Vec<_> = phrase.value.chars().collect();
+            assert_eq!(chars.len(), 9);
+            assert_eq!(chars[6], '-');
+            assert!(chars[7].is_ascii_digit());
+            assert!("બહગદજડપરકતચટમનવલસય".contains(chars[8]));
+            observed.insert(chars[..6].iter().collect::<String>());
+            // toy `ખ` absent from selected 18-letter suffix set, hence 19 native letters + 12 ASCII (space, hyphen, digits).
+            assert!((phrase.character_bits - 9.0 * 31f64.log2()).abs() < 1e-10);
+        }
+    }
+    assert_eq!(
+        observed,
+        ["ક ક ખખ", "ક ખખ ક", "ખખ ક ક"]
+            .map(String::from)
+            .into_iter()
+            .collect()
+    );
 }

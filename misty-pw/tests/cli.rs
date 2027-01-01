@@ -2,9 +2,11 @@ use std::process::Command;
 
 const BIN: &str = env!("CARGO_BIN_EXE_misty-pw");
 const SPECIAL: &[u8] = b"!#%&/-.,;:_*";
-const SEP: &[u8] = b"0123456789!#%&/-.,;:_*";
+const SEP: &[u8] = b"0123456789!#%/-.,:_*";
 
 fn check(args: &[&str], english: bool, count: usize, min: usize, max: usize, report: bool) {
+    let simple = args.iter().any(|&a| matches!(a, "-s" | "--simple"));
+    let separators: &[u8] = if simple { b" " } else { SEP };
     let result = Command::new(BIN).args(args).output().unwrap();
     assert!(
         result.status.success(),
@@ -35,7 +37,7 @@ fn check(args: &[&str], english: bool, count: usize, min: usize, max: usize, rep
         let stem = &phrase[..phrase.len() - 3];
         assert!(
             stem.bytes()
-                .all(|b| b.is_ascii_lowercase() || SEP.contains(&b))
+                .all(|b| b.is_ascii_lowercase() || separators.contains(&b))
         );
         let words: Vec<_> = stem.split(|c: char| !c.is_ascii_lowercase()).collect();
         if min >= 35 {
@@ -56,7 +58,8 @@ fn check(args: &[&str], english: bool, count: usize, min: usize, max: usize, rep
     let mut summaries = stderr.lines();
     let summary = summaries.next().unwrap();
     assert!(summaries.next().is_none());
-    let expected_character_bits = (shortest as f64 * 74f64.log2()).floor() as u32;
+    let expected_character_bits =
+        (shortest as f64 * (if simple { 75f64 } else { 74f64 }).log2()).floor() as u32;
     let prefix = format!(
         "Strength (minimum per passphrase): character-space {expected_character_bits} bits; recipe-aware "
     );
@@ -73,20 +76,20 @@ fn check(args: &[&str], english: bool, count: usize, min: usize, max: usize, rep
 #[test]
 fn default_finnish_and_english() {
     check(&[], false, 1, 35, 52, false);
-    check(&["-e"], true, 1, 35, 52, false);
+    check(&["-l", "en"], true, 1, 35, 52, false);
 }
 
 #[test]
 fn all_count_forms_and_maximum() {
     check(&["-c"], false, 35, 35, 52, true);
-    check(&["--english", "--count"], true, 35, 35, 52, true);
+    check(&["--language", "en", "--count"], true, 35, 35, 52, true);
     check(&["-c", "100"], false, 100, 35, 52, true);
-    check(&["--count=2", "--english"], true, 2, 35, 52, true);
+    check(&["--count=2", "--language", "en"], true, 2, 35, 52, true);
 }
 
 #[test]
 fn verbose_and_explicit_single_count_reporting() {
-    for (language, english) in [([].as_slice(), false), (&["-e"], true)] {
+    for (language, english) in [([].as_slice(), false), (&["-l", "en"], true)] {
         for (options, count) in [
             (["-v"].as_slice(), 1),
             (&["--verbose"], 1),
@@ -106,19 +109,26 @@ fn verbose_and_explicit_single_count_reporting() {
 fn length_caps_and_both_cli_spellings() {
     check(&["-m", "35", "-c", "3"], false, 3, 35, 35, true);
     check(
-        &["--max-length=35", "--english", "--count=3"],
+        &["--max-length=35", "--language", "en", "--count=3"],
         true,
         3,
         35,
         35,
         true,
     );
-    check(&["-e", "-m", "12", "-c", "3"], true, 3, 12, 12, true);
+    check(&["-l", "en", "-m", "12", "-c", "3"], true, 3, 12, 12, true);
     check(&["-m", "8", "-c", "3"], false, 3, 8, 8, true);
-    check(&["-e", "-m", "4"], true, 1, 4, 4, false);
-    check(&["-e", "-m", "4", "-v"], true, 1, 4, 4, true);
+    check(&["-l", "en", "-m", "4"], true, 1, 4, 4, false);
+    check(&["-l", "en", "-m", "4", "-v"], true, 1, 4, 4, true);
     check(&["-m", "255", "-c", "2"], false, 2, 35, 255, true);
-    check(&["-e", "-m", "255", "-c", "2"], true, 2, 35, 255, true);
+    check(
+        &["-l", "en", "-m", "255", "-c", "2"],
+        true,
+        2,
+        35,
+        255,
+        true,
+    );
 }
 
 #[test]
@@ -135,7 +145,18 @@ fn malformed_options_fail_with_stderr_only() {
         vec!["-c", "abc"],
         vec!["--count="],
         vec!["--unknown"],
-        vec!["-e", "-e"],
+        vec!["-l", "en", "-l", "fi"],
+        vec!["-e"],
+        vec!["--english"],
+        vec!["-u"],
+        vec!["--urdu"],
+        vec!["-l"],
+        vec!["-l", "eng"],
+        vec!["-l", "fi", "Arab"],
+        vec!["-l", "ru"],
+        vec!["-l", "en", "La"],
+        vec!["-s", "--simple"],
+        vec!["--simple=true"],
         vec!["-vv"],
         vec!["--verbose=true"],
         vec!["-v", "--verbose"],
@@ -168,4 +189,27 @@ fn failed_stdout_delivery_does_not_report_strength() {
     let diagnostic = std::str::from_utf8(&result.stderr).unwrap();
     assert!(diagnostic.starts_with("misty-pw: "));
     assert!(!diagnostic.contains("Strength (minimum per passphrase)"));
+}
+
+#[test]
+fn language_selector_and_simple_mode() {
+    check(
+        &["--language=FI", "lAtN", "--simple", "-c", "8"],
+        false,
+        8,
+        35,
+        52,
+        true,
+    );
+    check(&["-l", "EN", "-s", "-c", "8"], true, 8, 35, 52, true);
+}
+#[test]
+fn unavailable_script_has_english_diagnostic() {
+    let r = Command::new(BIN)
+        .args(["-l", "gu", "Deva"])
+        .output()
+        .unwrap();
+    assert!(!r.status.success());
+    assert!(r.stdout.is_empty());
+    assert_eq!(r.stderr, b"misty-pw: No wordlist available for gu-Deva.\n");
 }

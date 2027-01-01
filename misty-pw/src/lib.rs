@@ -7,7 +7,10 @@ pub use wordlist::Language;
 use wordlist::Wordlist;
 
 pub const SPECIAL: &[u8] = b"!#%&/-.,;:_*";
-pub const SEPARATORS: &[u8] = b"0123456789!#%&/-.,;:_*";
+pub const SEPARATORS: &[u8] = b"0123456789!#%/-.,:_*";
+const UR_SEPARATORS: &[u8] = b"0123456789!#/-:_";
+const GU_SEPARATORS: &[u8] = b"0123456789-.,";
+const SIMPLE_SEPARATORS: &[u8] = b" ";
 const UPPER: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const DIGITS: &[u8] = b"0123456789";
 const UPPER_OR_DIGIT: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -69,6 +72,8 @@ pub struct Generator<'a> {
     words: &'a Wordlist<'a>,
     completions: Completions,
     recipes: Vec<Recipe>,
+    separators: &'static [u8],
+    alphabet_size: usize,
 }
 
 #[derive(Debug)]
@@ -80,6 +85,10 @@ pub struct Passphrase {
 
 impl<'a> Generator<'a> {
     pub fn new(words: &'a Wordlist<'a>, max: u8) -> Result<Self, String> {
+        Self::with_simple(words, max, false)
+    }
+
+    pub fn with_simple(words: &'a Wordlist<'a>, max: u8, simple: bool) -> Result<Self, String> {
         let max = usize::from(max);
         if max <= SUFFIX_LEN {
             return Err("maximum length cannot fit a word and the suffix".into());
@@ -95,6 +104,7 @@ impl<'a> Generator<'a> {
             Language::English => &[4, 5, 6],
             // Urdu headwords tend to be shorter than Finnish ones.
             Language::Urdu => &[5, 6],
+            Language::Gujarati => &[4, 5, 6],
         };
         let recipes = loop {
             let make_recipe = |count: usize| {
@@ -126,24 +136,51 @@ impl<'a> Generator<'a> {
             }
             return Err("no word sequence fits the requested length".into());
         };
+        let separators = if simple {
+            SIMPLE_SEPARATORS
+        } else {
+            match words.language {
+                Language::Finnish | Language::English => SEPARATORS,
+                Language::Urdu => UR_SEPARATORS,
+                Language::Gujarati => GU_SEPARATORS,
+            }
+        };
+        let mut alphabet: std::collections::BTreeSet<char> = words.alphabet_chars().collect();
+        alphabet.extend(separators.iter().copied().map(char::from));
+        alphabet.extend(DIGITS.iter().copied().map(char::from));
+        if let Some(letters) = words.language.suffix_letters() {
+            alphabet.insert('-');
+            alphabet.extend(letters.chars());
+        } else {
+            alphabet.extend(SPECIAL.iter().copied().map(char::from));
+            alphabet.extend(UPPER.iter().copied().map(char::from));
+        }
         Ok(Self {
             words,
             completions,
             recipes,
+            separators,
+            alphabet_size: alphabet.len(),
         })
     }
 
     // Worst-case min-entropy of the entire configured recipe, not an
     // estimate that treats the length-conditioned words as independent.
-    // The most probable suffix has an uppercase second byte (then ten
-    // possible final digits). Word count is drawn uniformly first.
+    // The most probable Latin suffix has an uppercase second byte (then ten
+    // possible final digits). The caseless suffix has a fixed hyphen, uniform
+    // digit and native letter. Word count is drawn uniformly first.
     pub fn recipe_bits(&self) -> f64 {
-        let suffix_bits = ((SPECIAL.len() * UPPER_OR_DIGIT.len() * DIGITS.len()) as f64).log2();
+        let suffix_bits = if let Some(letters) = self.words.language.suffix_letters() {
+            ((DIGITS.len() * letters.chars().count()) as f64).log2()
+        } else {
+            ((SPECIAL.len() * UPPER_OR_DIGIT.len() * DIGITS.len()) as f64).log2()
+        };
         let tuple_bits = self
             .recipes
             .iter()
             .map(|r| {
-                (r.tuples as f64).log2() + (r.count - 1) as f64 * (SEPARATORS.len() as f64).log2()
+                (r.tuples as f64).log2()
+                    + (r.count - 1) as f64 * (self.separators.len() as f64).log2()
             })
             .fold(f64::INFINITY, f64::min);
         (self.recipes.len() as f64).log2() + tuple_bits + suffix_bits
@@ -151,15 +188,28 @@ impl<'a> Generator<'a> {
 
     pub fn generate<R: Read>(&self, random: &mut Random<R>) -> Result<Passphrase, String> {
         // Draw the suffix first, as required by the recipe.
-        let special = random.byte(SPECIAL).map_err(random_error)?;
-        let second = random.byte(UPPER_OR_DIGIT).map_err(random_error)?;
-        let third = random
-            .byte(if second.is_ascii_uppercase() {
-                DIGITS
-            } else {
-                UPPER
-            })
-            .map_err(random_error)?;
+        let suffix = if let Some(letters) = self.words.language.suffix_letters() {
+            let digit = random.byte(DIGITS).map_err(random_error)?;
+            let index = random
+                .below(letters.chars().count() as u128)
+                .map_err(random_error)?;
+            let letter = letters
+                .chars()
+                .nth(index as usize)
+                .ok_or("inconsistent suffix alphabet")?;
+            ['-', char::from(digit), letter]
+        } else {
+            let special = random.byte(SPECIAL).map_err(random_error)?;
+            let second = random.byte(UPPER_OR_DIGIT).map_err(random_error)?;
+            let third = random
+                .byte(if second.is_ascii_uppercase() {
+                    DIGITS
+                } else {
+                    UPPER
+                })
+                .map_err(random_error)?;
+            [special, second, third].map(char::from)
+        };
         let recipe = &self.recipes[random
             .below(self.recipes.len() as u128)
             .map_err(random_error)? as usize];
@@ -195,15 +245,15 @@ impl<'a> Generator<'a> {
             min = min.saturating_sub(characters);
             max -= characters;
             if left > 1 {
-                value.push(char::from(random.byte(SEPARATORS).map_err(random_error)?));
+                value.push(if self.separators.len() == 1 {
+                    char::from(self.separators[0])
+                } else {
+                    char::from(random.byte(self.separators).map_err(random_error)?)
+                });
             }
         }
-        value.extend([special, second, third].map(char::from));
-        // All these alphabets are disjoint: words contain neither ASCII
-        // uppercase nor suffix/separator characters. Count the letters
-        // actually present in the selected dictionary, not two cases of Urdu.
-        let alphabet = self.words.alphabet_size() + UPPER.len() + DIGITS.len() + SPECIAL.len();
-        let character_bits = value.chars().count() as f64 * (alphabet as f64).log2();
+        value.extend(suffix);
+        let character_bits = value.chars().count() as f64 * (self.alphabet_size as f64).log2();
         Ok(Passphrase {
             value,
             character_bits,

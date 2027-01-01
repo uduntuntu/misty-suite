@@ -29,8 +29,12 @@ paths and terminal history.
 For CLI changes, check stdout, stderr and the exit status separately.
 Successful generation writes one passphrase per line to stdout. Requesting
 a count, even one, or using verbose mode produces one strength summary on
-stderr after stdout has been flushed. Check all three languages and count
-Unicode scalar values when testing length limits.
+stderr after stdout has been flushed. Check all available language/script
+profiles, both ordinary and simple modes, and count Unicode scalar values when
+testing length limits. Verify malformed or unavailable selectors fail with
+English diagnostics and no output. Use non-secret hand-typed fixtures for
+input-layout tests, record the named OS and layout, and compare logical UTF-8
+bytes independently of display order. Clipboard paste is not a typing test.
 
 ## Update a wordlist
 
@@ -44,9 +48,14 @@ full test suite. A digest mismatch after checkout warrants checking line
 endings before replacing any digest.
 
 ```sh
-git ls-files --eol -- wordlists/en.txt wordlists/fi.txt wordlists/ur.txt
+git ls-files --eol -- wordlists/en.txt wordlists/fi.txt wordlists/ur.txt wordlists/gu.txt
 cargo test --locked --test integrity
 ```
+
+Reproduce the Gujarati corpus with `python3 wordlists/derive-gu.py`. It fetches
+only the three pinned Dakshina lexicon member ranges and verifies all input
+and derived digests. The script refuses to overwrite a different existing
+wordlist. Python is not needed to build or run Misty-pw.
 
 ## Build all release targets
 

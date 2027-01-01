@@ -1,9 +1,9 @@
 [package]
 name = "misty-pw"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2024"
 license = "MIT"
-description = "Generate Finnish, English and Urdu passphrases from embedded wordlists"
+description = "Generate Finnish, English, Urdu and Gujarati passphrases from embedded wordlists"
 repository = "https://github.com/uduntuntu/misty-pw"
 readme = "README.md"
 publish = false

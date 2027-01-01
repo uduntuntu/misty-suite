@@ -98,9 +98,8 @@ headwords without using frequency as a filter. Individual meanings
 were not manually reviewed. URDU-SOURCES.tsv supplies the corresponding
 original page ID, lexical categories and page URL for every headword.
 
-All three lists are embedded byte for byte and verified at process
-startup. Their fixed SHA3-512 fingerprints are in WORDLISTS.sha3-512
-and src/wordlist.rs.
+All embedded lists are verified byte for byte at process startup. Their fixed
+SHA3-512 fingerprints are in WORDLISTS.sha3-512 and src/wordlist.rs.
 
 SHA3-512 of the original v1 Urdu list:
 773d84c8687bde5b263526914dbc09f5287d2c4c8dda6fde3ed3564db21e5d16a9c16f7235cd74bb28d811fa702eeb86533249541979a252e06a70b94c01a32b
@@ -130,3 +129,28 @@ SHA3-512 of the combined Urdu list (also in the runtime constant
 and WORDLISTS.sha3-512):
 
 bc0a66a7979bf6a9d0e5b09c6bd106e046a1fc8192a4e0c885128e2ec0d17f5d08c5c9d04bd0c060c1d26701edecdb6f4dc482fd37f49325b5a23fca5eb93c2d
+
+## Gujarati — Dakshina v1.0
+
+Source: [Google Research Dakshina dataset](https://github.com/google-research-datasets/dakshina#lexicons), accessed 1 January 2027. The native-script lexical types are sampled from Gujarati Wikipedia and paired with attested human romanizations. These are surface forms, not a manually reviewed lemma or meaning inventory.
+
+Citation: Brian Roark, Lawrence Wolf-Sonkin, Christo Kirov, Sabrina J. Mielke, Cibu Johny, Isin Demirsahin, and Keith Hall (2020). [Processing South Asian Languages Written in the Latin Script: the Dakshina Dataset](https://aclanthology.org/2020.lrec-1.294/). LREC, pp. 2413–2423.
+
+**Licence for gu.txt: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)**, as specified by the [dataset licence](https://github.com/google-research-datasets/dakshina#license). Retain this attribution and LICENSE-CC-BY-SA-4.0.txt with the dataset and its embedded copies. The derived wordlist is an adaptation under the same licence. Rust source and other data retain their separate licences.
+
+Source archive: https://storage.googleapis.com/gresearch/dakshina/dakshina_dataset_v1.0.tar?generation=1590618303711280 (2,008,340,480 bytes; object generation 1590618303711280; ETag `a560868b1d6702602c4ea4e83794fa26`). The three member payloads were independently retrieved using pinned HTTP byte ranges and verified against exact input digests.
+
+| Member under `gu/lexicons/` | Payload offset | Bytes | SHA-256 | Distinct native types |
+| --- | ---: | ---: | --- | ---: |
+| `gu.translit.sampled.train.tsv` | 252745216 | 3422185 | `6ba1142bff6b0d90d757ed43c20170e09b87ff6a7c4b263e151c596c0d41124d` | 25000 |
+| `gu.translit.sampled.test.tsv` | 256167936 | 330165 | `c13ca9d2f41703d4b9d4556a355e96c7484c04b0c535c1164181861c6c03ff40` | 2500 |
+| `gu.translit.sampled.dev.tsv` | 256498688 | 331434 | `10c62979c62f9cb82d2e60b5b8e6560b6235c17c111fc3374b03c7c7cc57b8c8` | 2500 |
+
+Modifications: extract the first native-script TSV column, discard romanizations and counts, require unchanged NFC and 1–255 Unicode scalar values, first scalar in the Gujarati base-letter ranges and remaining scalars only in the explicitly permitted Gujarati letter/mark ranges in `derive-gu.py` and `src/wordlist.rs`. Exclude other scripts, digits, whitespace, controls and joiners; preserve original spelling; deduplicate and sort by Unicode scalar order. No transliteration, weighting or automatic lemma extraction. Emit UTF-8, LF-only, one form per line with final LF.
+
+126,062 source rows, 30,000 disjoint native forms, 29,999 accepted (one rejected by structural filter); 64 observed distinct scalars, length 1–18 scalars, 605,396 bytes. Unicode membership does not establish linguistic correctness, canonical headwords, individual source histories, or direct typeability on every keyboard layout.
+
+Reproduce the exact output from the pinned input via [derive-gu.py](derive-gu.py), which verifies member byte ranges, counts, SHA-256 and final SHA3-512.
+
+- SHA-256: `a5acab9c999754b7bb52b9b18e13dad8069fa0254c4c87e39b85251fa0a94589`
+- SHA3-512: `18bf804c127b59ad1b11fcef41d07582730a8ba08273c091bc82008a11f986626b82a108abddae6783e806f6ba57af46d9e7faaef2453958c86f1f62f55ff86b`

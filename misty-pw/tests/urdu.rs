@@ -1,5 +1,5 @@
 use misty_pw::{
-    Generator, Language, SEPARATORS, SPECIAL,
+    Generator, Language,
     random::Random,
     wordlist::{UR_HASH, Wordlist},
 };
@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::process::Command;
 
 const BIN: &str = env!("CARGO_BIN_EXE_misty-pw");
+const UR_SEPARATORS: &[u8] = b"0123456789!#/-:_";
+const LETTERS: &str = "قوعرتےیہپاسدفحجکلشطبنم";
 const WORDS: &str = include_str!("../wordlists/ur.txt");
 
 fn hash(bytes: &[u8]) -> String {
@@ -30,8 +32,11 @@ fn check(args: &[&str], count: usize, min: usize, max: usize, report: bool) {
         .chars()
         .filter(|&c| c != '\n')
         .collect::<BTreeSet<_>>();
-    let separators = "0123456789!#%&/-.,;:_*";
-    let special = "!#%&/-.,;:_*";
+    let separators = if args.iter().any(|&a| matches!(a, "-s" | "--simple")) {
+        " "
+    } else {
+        "0123456789!#/-:_"
+    };
     let mut shortest = usize::MAX;
     for phrase in &lines {
         let chars: Vec<_> = phrase.chars().collect();
@@ -40,11 +45,9 @@ fn check(args: &[&str], count: usize, min: usize, max: usize, report: bool) {
         assert!(phrase.len() > length);
         shortest = shortest.min(length);
         let suffix = &chars[length - 3..];
-        assert!(special.contains(suffix[0]));
-        assert!(
-            suffix[1].is_ascii_uppercase() && suffix[2].is_ascii_digit()
-                || suffix[1].is_ascii_digit() && suffix[2].is_ascii_uppercase()
-        );
+        assert_eq!(suffix[0], '-');
+        assert!(suffix[1].is_ascii_digit());
+        assert!(LETTERS.contains(suffix[2]));
         let stem: String = chars[..length - 3].iter().collect();
         // This independently checks membership and excludes all hidden
         // formatting, combining and directional controls.
@@ -67,9 +70,11 @@ fn check(args: &[&str], count: usize, min: usize, max: usize, report: bool) {
     let mut summaries = stderr.lines();
     let summary = summaries.next().unwrap();
     assert!(summaries.next().is_none());
-    let nominal_bits = (shortest as f64
-        * ((alphabet.len() + 26 + 10 + special.len()) as f64).log2())
-    .floor() as u32;
+    let mut nominal = alphabet.clone();
+    nominal.extend(separators.chars());
+    nominal.extend("-0123456789".chars());
+    nominal.extend(LETTERS.chars());
+    let nominal_bits = (shortest as f64 * (nominal.len() as f64).log2()).floor() as u32;
     let prefix = format!(
         "Strength (minimum per passphrase): character-space {nominal_bits} bits; recipe-aware "
     );
@@ -85,10 +90,11 @@ fn check(args: &[&str], count: usize, min: usize, max: usize, report: bool) {
 
 #[test]
 fn urdu_cli_options_and_utf8_stdout() {
-    check(&["-u"], 1, 35, 52, false);
-    check(&["--urdu", "-c"], 35, 35, 52, true);
+    check(&["-l", "ur"], 1, 35, 52, false);
+    check(&["--language=UR", "aRaB", "-s", "-c", "8"], 8, 35, 52, true);
+    check(&["--language", "ur", "-c"], 35, 35, 52, true);
     check(
-        &["--urdu", "--count=100", "--max-length=35"],
+        &["--language", "ur", "--count=100", "--max-length=35"],
         100,
         35,
         35,
@@ -98,38 +104,46 @@ fn urdu_cli_options_and_utf8_stdout() {
 
 #[test]
 fn urdu_verbose_and_explicit_single_count_reporting() {
-    check(&["-u", "-v"], 1, 35, 52, true);
-    check(&["--urdu", "--verbose"], 1, 35, 52, true);
-    check(&["-u", "-c", "1"], 1, 35, 52, true);
-    check(&["--urdu", "--count=1"], 1, 35, 52, true);
-    check(&["-u", "-c", "5", "-v"], 5, 35, 52, true);
-    check(&["--urdu", "--verbose", "--count"], 35, 35, 52, true);
-    check(&["-u", "-c", "-v"], 35, 35, 52, true);
+    check(&["-l", "ur", "-v"], 1, 35, 52, true);
+    check(&["--language", "ur", "--verbose"], 1, 35, 52, true);
+    check(&["-l", "ur", "-c", "1"], 1, 35, 52, true);
+    check(&["--language", "ur", "--count=1"], 1, 35, 52, true);
+    check(&["-l", "ur", "-c", "5", "-v"], 5, 35, 52, true);
+    check(
+        &["--language", "ur", "--verbose", "--count"],
+        35,
+        35,
+        52,
+        true,
+    );
+    check(&["-l", "ur", "-c", "-v"], 35, 35, 52, true);
 }
 
 #[test]
 fn unicode_scalar_length_boundaries() {
     for cap in [4, 5, 8, 12, 34, 35] {
         check(
-            &["-u", "-m", &cap.to_string(), "-c", "4"],
+            &["-l", "ur", "-m", &cap.to_string(), "-c", "4"],
             4,
             cap,
             cap,
             true,
         );
     }
-    check(&["-u", "-m", "255", "-c", "4"], 4, 35, 255, true);
+    check(&["-l", "ur", "-m", "255", "-c", "4"], 4, 35, 255, true);
 }
 
 #[test]
 fn conflicting_language_options_fail_before_output() {
     for args in [
-        vec!["-e", "-u"],
-        vec!["-u", "--english"],
-        vec!["--urdu", "-u"],
-        vec!["--english", "-e"],
-        vec!["--urdu=true"],
-        vec!["-u", "-m", "3"],
+        vec!["-l", "en", "-l", "ur"],
+        vec!["-l", "ur", "--language", "ur"],
+        vec!["-l", "ur", "Latn"],
+        vec!["-e"],
+        vec!["--english"],
+        vec!["-u"],
+        vec!["--urdu"],
+        vec!["-l", "ur", "-m", "3"],
     ] {
         let output = Command::new(BIN).args(&args).output().unwrap();
         assert!(!output.status.success(), "{args:?}");
@@ -180,23 +194,24 @@ fn unicode_recipe_toy_matches_exact_tuple_count_and_character_space() {
     // In nine scalars only three words fit the preferred-count fallback.
     // 3 suffix + 2 separators leaves 4 letters, yielding exactly the three
     // permutations of the one 2-letter and two 1-letter words.
-    let recipe_bits = ((3 * SEPARATORS.len().pow(2) * SPECIAL.len() * 36 * 10) as f64).log2();
+    let recipe_bits =
+        ((3 * UR_SEPARATORS.len().pow(2) * LETTERS.chars().count() * 10) as f64).log2();
     assert!((generator.recipe_bits() - recipe_bits).abs() < 1e-10);
     let mut observed = BTreeSet::new();
     for first in 300..303u128 {
         for second in 300..302u128 {
-            let draws = [300, 300, 300, 300, first, 300, second, 300, 300];
+            let draws = [300, 300, 300, first, 300, second, 300, 300];
             let bytes: Vec<_> = draws.into_iter().flat_map(u128::to_le_bytes).collect();
             let phrase = generator.generate(&mut Random(bytes.as_slice())).unwrap();
             assert_eq!(phrase.value.chars().count(), 9);
-            assert_eq!(phrase.value.len(), 13);
+            assert_eq!(phrase.value.len(), 14);
             let stem: String = phrase.value.chars().take(6).collect();
             observed.insert(
                 stem.split(|c: char| c.is_ascii())
                     .collect::<Vec<_>>()
                     .join(" "),
             );
-            let expected = 9.0 * 51f64.log2(); // 3 stem letters + 26 upper + 10 digit + 12 special
+            let expected = 9.0 * 38f64.log2(); // union of toy/stem/suffix and separator alphabets
             assert!((phrase.character_bits - expected).abs() < 1e-10);
         }
     }
@@ -220,6 +235,7 @@ fn actual_urdu_recipe_matches_independent_length_convolution() {
     }
     let mut counts = BTreeMap::from([(0usize, 1u128)]);
     let mut min_bits = f64::INFINITY;
+    let mut min_simple = f64::INFINITY;
     for n in 1..=6 {
         let mut next = BTreeMap::new();
         for (total, count) in counts {
@@ -234,13 +250,18 @@ fn actual_urdu_recipe_matches_independent_length_convolution() {
                 .filter(|&(&length, _)| (35..=52).contains(&(length + n + 2)))
                 .map(|(_, v)| v)
                 .sum();
-            min_bits = min_bits.min((tuples as f64).log2() + (n - 1) as f64 * 22f64.log2());
+            min_bits = min_bits
+                .min((tuples as f64).log2() + (n - 1) as f64 * (UR_SEPARATORS.len() as f64).log2());
+            min_simple = min_simple.min((tuples as f64).log2());
         }
     }
-    let expected = min_bits + 2f64.log2() + (12f64 * 36.0 * 10.0).log2();
+    let suffix_bits = (10 * LETTERS.chars().count()) as f64;
+    let expected = min_bits + 2f64.log2() + suffix_bits.log2();
     let list = Wordlist::embedded(Language::Urdu).unwrap();
     let generator = Generator::new(&list, 52).unwrap();
     assert!((generator.recipe_bits() - expected).abs() < 1e-10);
+    let simple = Generator::with_simple(&list, 52, true).unwrap();
+    assert!((simple.recipe_bits() - (min_simple + 2f64.log2() + suffix_bits.log2())).abs() < 1e-10);
 }
 
 #[test]
